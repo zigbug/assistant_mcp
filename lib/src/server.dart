@@ -3,6 +3,7 @@ import 'package:mcp_dart/mcp_dart.dart' hide Logger;
 
 import 'api_client.dart';
 import 'config.dart';
+import 'tools/device_tokens_tools.dart';
 import 'tools/events_tools.dart';
 import 'tools/plans_tools.dart';
 import 'tools/projects_tools.dart';
@@ -44,6 +45,9 @@ McpServer createMcpServer(Config config, ApiClient api) {
   logger.info('Registering time tools...');
   registerTimeTools(server, api);
 
+  logger.info('Registering device token tools...');
+  registerDeviceTokensTools(server, api);
+
   logger.info('✓ All tools registered successfully');
   logger.info('  - Tasks: list_tasks, create_task, update_task, delete_task');
   logger.info(
@@ -58,6 +62,7 @@ McpServer createMcpServer(Config config, ApiClient api) {
     '  - Projects: list_projects, create_project, get_project, '
     'update_project, delete_project',
   );
+  logger.info('  - DeviceTokens: register_device_token, unregister_device_token');
 
   return server;
 }
