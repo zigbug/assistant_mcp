@@ -93,8 +93,14 @@ class ApiClient {
   /// DELETE запрос к бэкенду.
   ///
   /// [endpoint] — путь без базового URL.
-  Future<void> delete(String endpoint) async {
-    final uri = Uri.parse('${_config.backendUrl}$endpoint');
+  /// [queryParams] — опциональные query-параметры.
+  Future<void> delete(
+    String endpoint, {
+    Map<String, String>? queryParams,
+  }) async {
+    final uri = Uri.parse(
+      '${_config.backendUrl}$endpoint',
+    ).replace(queryParameters: queryParams);
 
     _logger.fine('DELETE $uri');
 
