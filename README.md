@@ -79,9 +79,46 @@ MCP-сервер для AI-ассистента. Предоставляет tool
 **`ends_at` обязателен** для событий с временем — без него длительность неизвестна.
 Для события на целый день укажите `is_all_day: true` вместо `ends_at`.
 
+### Projects (Проекты)
+
+- **`list_projects`** — Список проектов (активные / все / архивные)
+- **`create_project`** — Создать проект
+- **`get_project`** — Карточка проекта со счётчиком задач
+- **`update_project`** — Переименовать, перекрасить, архивировать/восстановить
+- **`delete_project`** — Удалить пустой проект (без привязанных задач)
+
 ### Time (Время)
 
 - **`get_current_time`** — Получить текущее время и часовой пояс бэкенда (UTC, локальное время, смещение) — для определения момента «сейчас»
+
+### Devices (Устройства / push)
+
+- **`register_device_token`** — Зарегистрировать FCM-токен устройства
+- **`unregister_device_token`** — Деактивировать FCM-токен (при выходе из аккаунта)
+
+### Preferences (Настройки)
+
+- **`get_preferences`** — Получить все настройки пользователя
+- **`update_preferences`** — Обновить несколько настроек одним вызовом
+
+Итого: **23 tools**.
+
+## Аутентификация HTTP `/mcp`
+
+Публичный Streamable HTTP-эндпоинт (`/mcp`) защищён проверкой access JWT
+по JWKS `auth-service` локально внутри MCP-сервера:
+
+- `alg: EdDSA` (Ed25519), ключ берётся из `AUTH_JWKS_URL` по `kid`;
+- проверяются `iss`, `aud` (`assistant`), `exp`/`nbf` (с leeway), `sub`;
+- требуется scope `assistant:use` (JWT без scope получает `403 insufficient_scope`);
+- `WWW-Authenticate` и OAuth Protected Resource Metadata
+  (`/.well-known/oauth-protected-resource/mcp`) отдаются автоматически.
+
+Внутренний доступ (OpenCode → MCP) идёт отдельным заголовком
+`x-mcp-internal-key` со значением `MCP_INTERNAL_KEY` (fallback — `API_KEY`).
+Reverse proxy НЕ должен пробрасывать этот заголовок снаружи.
+
+Для локальной разработки можно выключить проверку: `AUTH_REQUIRED=false`.
 
 ## Установка
 
@@ -147,7 +184,7 @@ MCP-сервер для AI-ассистента. Предоставляет tool
       Assistant MCP Server is running!
       Transport: stdio (stdin/stdout)
       Backend: http://localhost:8081/api/v1
-      Tools: 14 (4 tasks + 5 plans + 4 events + 1 time)
+      Tools: 23 (4 tasks + 5 plans + 4 events + 5 projects + 1 time + 2 devices + 2 preferences)
     ============================================================
    ```
    
@@ -158,11 +195,39 @@ MCP-сервер для AI-ассистента. Предоставляет tool
      Transport: Streamable HTTP
      URL: http://localhost:8082/mcp
      Backend: http://localhost:8081/api/v1
-      Tools: 14 (4 tasks + 5 plans + 4 events + 1 time)
+     Tools: 23 (4 tasks + 5 plans + 4 events + 5 projects + 1 time + 2 devices + 2 preferences)
    ============================================================
    ```
 
-## Подключение к Qwen Desktop
+## Подключение клиентов
+
+### Мобильное приложение (assistant-plan-app)
+
+Приложение ходит на публичный `https://assistant.905911.ru/mcp` (nginx →
+`127.0.0.1:8082/mcp`) с заголовком `Authorization: Bearer <access JWT>`
+(`aud=assistant`, `scope=assistant:use`). Токен выдаёт `auth-service`.
+
+### OpenCode (внутренний доступ)
+
+OpenCode обращается к MCP по внутреннему ключу, например:
+```json
+{
+  "mcp": {
+    "servers": {
+      "assistant-vps": {
+        "type": "remote",
+        "url": "https://assistant.905911.ru:8444/mcp",
+        "headers": { "x-mcp-internal-key": "<MCP_INTERNAL_KEY>" }
+      }
+    }
+  }
+}
+```
+Либо по внутреннему URL `http://127.0.0.1:8082/mcp` с тем же заголовком.
+Nginx должен отклонять внешние запросы с `x-mcp-internal-key`
+(`proxy_set_header x-mcp-internal-key "";`).
+
+### Qwen Desktop
 
 ### Вариант 1: Streamable HTTP (рекомендуется)
 
@@ -229,13 +294,20 @@ assistant_mcp/
 │       ├── config.dart             # Конфигурация
 │       ├── api_client.dart         # HTTP-клиент
 │       ├── server.dart             # Создание MCP-сервера
+│       ├── auth/
+│       │   ├── jwt_verifier.dart   # Проверка JWT (EdDSA/JWKS)
+│       │   └── mcp_auth.dart       # Bearer JWT / x-mcp-internal-key
 │       └── tools/
 │           ├── tasks_tools.dart    # Tools для задач
-│           ├── plans_tools.dart     # Tools для планов
-│           ├── events_tools.dart    # Tools для событий
-│           └── time_tools.dart     # Tool для времени
+│           ├── plans_tools.dart    # Tools для планов
+│           ├── events_tools.dart   # Tools для событий
+│           ├── projects_tools.dart # Tools для проектов
+│           ├── time_tools.dart     # Tool для времени
+│           ├── device_tools.dart   # FCM-токены устройств
+│           └── preferences_tools.dart # Настройки пользователя
 ├── test/
-│   └── assistant_mcp_test.dart     # Тесты
+│   ├── assistant_mcp_test.dart     # Тесты
+│   └── jwt_verifier_test.dart      # Тесты JWT-проверки
 ├── .env                            # Локальная конфигурация
 ├── .env.example                    # Шаблон конфигурации
 └── pubspec.yaml                    # Зависимости

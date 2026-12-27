@@ -71,6 +71,7 @@ void registerProjectsTools(McpServer server, ApiClient api) {
                     : 'Проектов пока нет. Создай первый через create_project.',
               ),
             ],
+            structuredContent: {'ok': true, 'projects': projects},
           );
         }
 
@@ -83,7 +84,10 @@ void registerProjectsTools(McpServer server, ApiClient api) {
           'Задачи проекта: list_tasks с project_id.',
         );
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'projects': projects},
+        );
       } on ApiException catch (e) {
         logger.severe('ApiException in list_projects: $e');
         return CallToolResult(
@@ -139,7 +143,10 @@ void registerProjectsTools(McpServer server, ApiClient api) {
           'дня через generate_plan.',
         );
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'project': result},
+        );
       } on ApiException catch (e) {
         logger.severe('ApiException in create_project: $e');
         return CallToolResult(
@@ -189,7 +196,10 @@ void registerProjectsTools(McpServer server, ApiClient api) {
         );
         buffer.write('Список задач: list_tasks с project_id=$id.');
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'project': project},
+        );
       } on ApiException catch (e) {
         if (e.statusCode == 404) {
           return CallToolResult(
@@ -257,6 +267,7 @@ void registerProjectsTools(McpServer server, ApiClient api) {
                 text: '✅ Проект «${updated['name']}» $label.',
               ),
             ],
+            structuredContent: {'ok': true, 'project': updated},
           );
         }
 
@@ -286,6 +297,7 @@ void registerProjectsTools(McpServer server, ApiClient api) {
                   '${updated['color'] != null ? '\nЦвет: ${updated['color']}' : ''}',
             ),
           ],
+          structuredContent: {'ok': true, 'project': updated},
         );
       } on ApiException catch (e) {
         if (e.statusCode == 404) {
@@ -333,6 +345,7 @@ void registerProjectsTools(McpServer server, ApiClient api) {
 
         return CallToolResult(
           content: [TextContent(text: '✅ Проект #$id удалён.')],
+          structuredContent: {'ok': true, 'project_id': id, 'deleted': true},
         );
       } on ApiException catch (e) {
         if (e.statusCode == 409) {

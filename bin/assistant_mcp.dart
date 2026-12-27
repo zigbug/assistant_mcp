@@ -96,16 +96,51 @@ Future<void> _startHttpServer(
   int port,
   Logger logger,
 ) async {
+  // Локальная проверка JWT по JWKS auth-service. Кэш ключей обновляется
+  // по TTL и при появлении неизвестного kid.
+  final jwksCache = JwksCache(
+    jwksUrl: config.authJwksUrl,
+    ttl: Duration(seconds: config.authJwksTtlSeconds),
+  );
+  final verifier = JwtVerifier(
+    issuer: config.authIssuer,
+    audience: config.authAudience,
+    requiredScope: config.authRequiredScope,
+    jwksCache: jwksCache,
+    leeway: Duration(seconds: config.authLeewaySeconds),
+  );
+
+  if (config.authRequired) {
+    try {
+      await verifier.warmUp();
+      logger.info('✓ JWKS loaded from ${config.authJwksUrl}');
+    } catch (e) {
+      // Не фатально: ключи попробуем получить при первом запросе.
+      logger.warning('⚠ JWKS warm-up failed, will retry on request: $e');
+    }
+  } else {
+    logger.warning('⚠ AUTH_REQUIRED=false: JWT verification disabled');
+  }
+
   // StreamableMcpServer автоматически:
   //  - создаёт HTTP-сервер (HttpServer.bind)
-  //  - роутит POST/GET запросы на /mcp
+  //  - роутит POST/GET запросы на настроенный путь (/mcp)
   //  - создаёт отдельный McpServer для каждой сессии через serverFactory
   //  - обрабатывает stateless-режим MCP 2026-07-28 и legacy-сессии MCP 2025-11-25
   final httpServer = StreamableMcpServer(
     serverFactory: (connectionId) => createMcpServer(config, api),
     host: host,
     port: port,
-    path: '/mcp',
+    path: config.mcpPath,
+    authenticationHandler: createMcpAuthHandler(config, verifier),
+    oauthProtectedResource: OAuthProtectedResourceOptions(
+      metadata: OAuthProtectedResourceMetadata(
+        resource: Uri.parse(config.publicResourceUrl),
+        authorizationServers: [Uri.parse(config.authIssuer)],
+        scopesSupported: [config.authRequiredScope],
+      ),
+      scope: config.authRequiredScope,
+    ),
     // Включаем защиту от DNS-rebinding: принимаем запросы только
     // с разрешёнными Host-заголовками.
     enableDnsRebindingProtection: true,
@@ -114,7 +149,7 @@ Future<void> _startHttpServer(
 
   await httpServer.start();
 
-  logger.info('✓ HTTP MCP server started on $host:$port');
+  logger.info('✓ HTTP MCP server started on $host:$port${config.mcpPath}');
 
   // В HTTP-режиме stdout свободен — можно печатать баннер в stdout
   // (в отличие от stdio, где stdout занят JSON-RPC протоколом).
@@ -122,10 +157,17 @@ Future<void> _startHttpServer(
   stdout.writeln('=' * 60);
   stdout.writeln('  Assistant MCP Server is running!');
   stdout.writeln('  Transport: Streamable HTTP');
-  stdout.writeln('  URL: http://$host:$port/mcp');
+  stdout.writeln('  URL: http://$host:$port${config.mcpPath}');
   stdout.writeln('  Allowed hosts: ${allowedHosts.join(', ')}');
   stdout.writeln('  Backend: ${config.backendUrl}');
-  stdout.writeln('  Tools: 14 (4 tasks + 5 plans + 4 events + 1 time)');
+  stdout.writeln(
+    '  Auth: JWT aud=${config.authAudience} scope=${config.authRequiredScope} '
+    '(required: ${config.authRequired})',
+  );
+  stdout.writeln(
+    '  Tools: 23 (4 tasks + 5 plans + 4 events + 5 projects + 1 time '
+    '+ 2 devices + 2 preferences)',
+  );
   stdout.writeln('=' * 60);
   stdout.writeln('');
 }

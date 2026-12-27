@@ -38,6 +38,7 @@ void registerPlansTools(McpServer server, ApiClient api) {
                     'Используйте generate_plan для создания плана.',
               ),
             ],
+            structuredContent: {'ok': true, 'has_plan': false},
           );
         }
 
@@ -72,7 +73,10 @@ void registerPlansTools(McpServer server, ApiClient api) {
           }
         }
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'has_plan': true, 'plan': plan},
+        );
       } on ApiException catch (e) {
         // Отсутствие плана — это не ошибка, а обычное состояние: его ещё
         // никто не собирал. Бэкенд отвечает 404, и без этой ветки модель
@@ -90,6 +94,7 @@ void registerPlansTools(McpServer server, ApiClient api) {
                     'Чтобы собрать день, вызови generate_plan.',
               ),
             ],
+            structuredContent: {'ok': true, 'has_plan': false},
           );
         }
         logger.severe('ApiException in get_today_plan: $e');
@@ -202,7 +207,10 @@ void registerPlansTools(McpServer server, ApiClient api) {
           }
         }
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'result': result},
+        );
       } catch (e) {
         logger.severe('Error in generate_plan: $e');
         return CallToolResult(
@@ -247,6 +255,7 @@ void registerPlansTools(McpServer server, ApiClient api) {
                       'Сначала сгенерируйте план через generate_plan.',
                 ),
               ],
+              structuredContent: {'ok': true, 'has_plan': false},
             );
           }
           stats = await api.get('/daily-plans/${meta['id']}/stats');
@@ -275,7 +284,10 @@ void registerPlansTools(McpServer server, ApiClient api) {
         );
         buffer.writeln('  • Затрачено: ${stats['timeSpentMinutes'] ?? 0} мин');
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'stats': stats},
+        );
       } catch (e) {
         logger.severe('Error in get_plan_stats: $e');
         return CallToolResult(
@@ -309,13 +321,17 @@ void registerPlansTools(McpServer server, ApiClient api) {
           ],
         ),
         'note': JsonSchema.string(
-          description: 'Заметка к элементу (например, причина пропуска).',
+          description:
+              'Заметка к элементу (например, причина пропуска). '
+              'Передайте пустую строку "", чтобы очистить заметку.',
         ),
         'start_time': JsonSchema.string(
           description: 'Новое время начала в формате ISO 8601.',
         ),
         'end_time': JsonSchema.string(
-          description: 'Новое время окончания в формате ISO 8601.',
+          description:
+              'Новое время окончания в формате ISO 8601. '
+              'Передайте пустую строку "", чтобы убрать окончание.',
         ),
       },
       required: ['item_id'],
@@ -328,9 +344,13 @@ void registerPlansTools(McpServer server, ApiClient api) {
 
         final body = <String, dynamic>{};
         body.addIfPresent('status', args['status']);
-        body.addIfPresent('note', args['note']);
+        if (args['note'] != null) {
+          body['note'] = args['note'] == '' ? null : args['note'];
+        }
         body.copyFrom(args, 'start_time', 'startTime');
-        body.copyFrom(args, 'end_time', 'endTime');
+        if (args['end_time'] != null) {
+          body['endTime'] = args['end_time'] == '' ? null : args['end_time'];
+        }
 
         if (body.isEmpty) {
           return CallToolResult(
@@ -339,12 +359,13 @@ void registerPlansTools(McpServer server, ApiClient api) {
           );
         }
 
-        await api.patch('/daily-plans/items/$itemId', body);
+        final updated = await api.patch('/daily-plans/items/$itemId', body);
 
         return CallToolResult(
           content: [
             TextContent(text: '✓ Элемент плана #$itemId успешно обновлён!'),
           ],
+          structuredContent: {'ok': true, 'item_id': itemId, 'item': updated},
         );
       } catch (e) {
         logger.severe('Error in update_plan_item: $e');
@@ -384,6 +405,7 @@ void registerPlansTools(McpServer server, ApiClient api) {
           content: [
             TextContent(text: '🗑️ План #$planId удалён вместе с элементами.'),
           ],
+          structuredContent: {'ok': true, 'plan_id': planId, 'deleted': true},
         );
       } catch (e) {
         logger.severe('Error in delete_plan: $e');
