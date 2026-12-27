@@ -57,6 +57,7 @@ void registerEventsTools(McpServer server, ApiClient api) {
         if (events.isEmpty) {
           return CallToolResult(
             content: [TextContent(text: 'Событий не найдено.')],
+            structuredContent: {'ok': true, 'events': events},
           );
         }
 
@@ -76,7 +77,10 @@ void registerEventsTools(McpServer server, ApiClient api) {
           buffer.writeln();
         }
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'events': events},
+        );
       } catch (e) {
         logger.severe('Error in list_events: $e');
         return CallToolResult(
@@ -208,7 +212,10 @@ void registerEventsTools(McpServer server, ApiClient api) {
           summary.writeln('Мягкое: не вытесняет другие блоки из плана');
         }
 
-        return CallToolResult(content: [TextContent(text: summary.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: summary.toString())],
+          structuredContent: {'ok': true, 'event': result},
+        );
       } catch (e) {
         logger.severe('Error in create_event: $e');
         return CallToolResult(
@@ -293,12 +300,13 @@ void registerEventsTools(McpServer server, ApiClient api) {
           );
         }
 
-        await api.patch('/events/$eventId', body);
+        final updated = await api.patch('/events/$eventId', body);
 
         return CallToolResult(
           content: [
             TextContent(text: '✓ Событие #$eventId успешно обновлено!'),
           ],
+          structuredContent: {'ok': true, 'event_id': eventId, 'event': updated},
         );
       } catch (e) {
         logger.severe('Error in update_event: $e');
@@ -338,6 +346,7 @@ void registerEventsTools(McpServer server, ApiClient api) {
 
         return CallToolResult(
           content: [TextContent(text: '✓ Событие #$eventId успешно удалено.')],
+          structuredContent: {'ok': true, 'event_id': eventId, 'deleted': true},
         );
       } catch (e) {
         logger.severe('Error in delete_event: $e');

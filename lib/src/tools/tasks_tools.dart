@@ -77,6 +77,7 @@ void registerTasksTools(McpServer server, ApiClient api) {
         if (tasksList.isEmpty) {
           return CallToolResult(
             content: [TextContent(text: 'Задач не найдено.')],
+            structuredContent: {'ok': true, 'tasks': tasksList},
           );
         }
 
@@ -138,7 +139,10 @@ void registerTasksTools(McpServer server, ApiClient api) {
           buffer.writeln();
         }
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'tasks': tasksList},
+        );
       } catch (e) {
         logger.severe('Error in list_tasks: $e');
         return CallToolResult(
@@ -254,6 +258,7 @@ void registerTasksTools(McpServer server, ApiClient api) {
                   '${isRecurring ? 'Повторение: $recurrence (каждые ${args['repeat_interval'] ?? 1})\n' : ''}',
             ),
           ],
+          structuredContent: {'ok': true, 'task': result},
         );
       } catch (e) {
         logger.severe('Error in create_task: $e');
@@ -299,16 +304,27 @@ void registerTasksTools(McpServer server, ApiClient api) {
               'Передайте пустую строку "" чтобы убрать дедлайн.',
         ),
         'project_id': JsonSchema.number(description: 'Новый ID проекта.'),
+        'clear_project': JsonSchema.boolean(
+          description:
+              'Если true — отвязать задачу от проекта '
+              '(projectId = null). Не сочетайте с project_id.',
+        ),
         'scheduled_date': JsonSchema.string(
           description:
               'Новая дата, на которую запланирована задача '
-              '(YYYY-MM-DD).',
+              '(YYYY-MM-DD). Передайте пустую строку "", чтобы снять '
+              'дату планирования.',
         ),
         'estimated_minutes': JsonSchema.number(
           description:
               'Новая оценка времени выполнения в минутах. '
               'Именно она превращает задачу из «на весь день» в блок '
               'в расписании.',
+        ),
+        'clear_estimated_minutes': JsonSchema.boolean(
+          description:
+              'Если true — убрать оценку времени выполнения '
+              '(estimatedMinutes = null).',
         ),
         'scheduled_time': JsonSchema.string(
           description:
@@ -347,11 +363,16 @@ void registerTasksTools(McpServer server, ApiClient api) {
         body.addIfPresent('status', args['status']);
         body.addIfPresent('importance', args['importance']);
         body.addIfPresent('urgency', args['urgency']);
-        body.copyFrom(args, 'project_id', 'projectId');
+        if (args['clear_project'] == true) {
+          body['projectId'] = null;
+        } else {
+          body.copyFrom(args, 'project_id', 'projectId');
+        }
         body.addIfPresent('recurrence', args['recurrence']);
         body.copyFrom(args, 'repeat_interval', 'repeatInterval');
 
-        // Дедлайн и repeat_end_date: поддерживаем явное обнуление пустой строкой
+        // Дедлайн, дата планирования и repeat_end_date: пустая строка или
+        // явный clear-флаг обнуляют поле на бэкенде.
         if (args['deadline'] != null) {
           body['deadline'] = args['deadline'] == '' ? null : args['deadline'];
         }
@@ -361,9 +382,15 @@ void registerTasksTools(McpServer server, ApiClient api) {
               : args['repeat_end_date'];
         }
         if (args['scheduled_date'] != null) {
-          body['scheduledDate'] = args['scheduled_date'];
+          body['scheduledDate'] = args['scheduled_date'] == ''
+              ? null
+              : args['scheduled_date'];
         }
-        body.copyFrom(args, 'estimated_minutes', 'estimatedMinutes');
+        if (args['clear_estimated_minutes'] == true) {
+          body['estimatedMinutes'] = null;
+        } else {
+          body.copyFrom(args, 'estimated_minutes', 'estimatedMinutes');
+        }
         // Пустая строка сбрасывает фиксированное время начала.
         if (args['scheduled_time'] != null) {
           body['scheduledTime'] = args['scheduled_time'] == ''
@@ -378,10 +405,11 @@ void registerTasksTools(McpServer server, ApiClient api) {
           );
         }
 
-        await api.patch('/tasks/$taskId', body);
+        final updated = await api.patch('/tasks/$taskId', body);
 
         return CallToolResult(
           content: [TextContent(text: '✓ Задача #$taskId успешно обновлена!')],
+          structuredContent: {'ok': true, 'task_id': taskId, 'task': updated},
         );
       } catch (e) {
         logger.severe('Error in update_task: $e');
@@ -420,6 +448,7 @@ void registerTasksTools(McpServer server, ApiClient api) {
 
         return CallToolResult(
           content: [TextContent(text: '✓ Задача #$taskId успешно удалена.')],
+          structuredContent: {'ok': true, 'task_id': taskId, 'deleted': true},
         );
       } catch (e) {
         logger.severe('Error in delete_task: $e');

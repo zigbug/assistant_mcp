@@ -51,7 +51,10 @@ void registerTimeTools(McpServer server, ApiClient api) {
           );
         }
 
-        return CallToolResult(content: [TextContent(text: buffer.toString())]);
+        return CallToolResult(
+          content: [TextContent(text: buffer.toString())],
+          structuredContent: {'ok': true, 'time': time},
+        );
       } catch (e) {
         logger.severe('Error in get_current_time: $e');
         return CallToolResult(
